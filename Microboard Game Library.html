@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <title>Microboard Game Library</title>
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="">
+    </head>
+    <body>
+        <button onclick="connect()">Start Serial</button>
+        <canvas id="screen">
+
+        </canvas>
+        
+        <script>
+            const screen = document.getElementById('screen');
+            const renderer = screen.getContext('2d');
+
+            let port, reader;
+
+            async function connect() {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 2000000 });
+
+                reader = port.readable.getReader();
+                readLoop();
+            } 
+            async function readLoop() {
+                let buffer = new Uint8Array(0);
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+
+                    buffer = link(buffer, value);
+
+                    buffer = parseFrame(buffer);
+                }
+            }
+
+            function parseFrame(buffer) {
+                while (true) {
+                    if (buffer.length < 4) return buffer;
+
+                    const W = buffer[0] | (buffer[1] << 8);
+                    const H = buffer[2] | (buffer[3] << 8);
+
+                    const frameSize = 4 + W * H * 4;
+
+                    if (buffer.length < frameSize) return buffer;
+
+                    const pixelData = buffer.slice(4, frameSize);
+
+                    displayPixels(W, H, pixelData);
+
+                    buffer = buffer.slice(frameSize);
+                }
+            }
+
+            function displayPixels(W, H, pixelData) {
+                screen.width = W;
+                screen.height = H;
+
+                const imageData = new ImageData(new Uint8ClampedArray(pixelData), W, H);
+                renderer.putImageData(imageData, 0, 0);
+
+            }
+            function link(a,b) {
+                const c = new Uint8Array(a.length + b.length);
+                c.set(a, 0);
+                c.set(b, a.length);
+                return c;
+            }
+        </script>
+    </body>
+</html>
